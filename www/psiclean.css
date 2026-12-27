@@ -99,6 +99,7 @@ body:has(.tab-pane.active .portada) .bslib-sidebar-layout>.main{display:block!im
 .portada-detalle li+li{margin-top:.5rem}
 .portada footer{border-top:1px solid var(--linea);padding-top:1rem;font-size:.88rem;color:var(--suave)}
 .portada footer p{margin-bottom:.25rem}
+.portada footer a{overflow-wrap:anywhere}
 @media (max-width:900px){.portada-inicio,.portada-detalle{grid-template-columns:minmax(0,1fr);gap:1.75rem}.portada{padding-top:.5rem}.portada h1{font-size:2.4rem}}
 
 /* Barra inferior y mensajes */

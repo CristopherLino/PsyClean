@@ -2,6 +2,8 @@
 
 Limpia los datos de tu investigación en psicología, paso a paso. Sube las respuestas de un Google Forms y obtén una base lista para analizar, sin escribir código.
 
+**Abrir la app:** https://cristopherlino17-psyclean.share.connect.posit.cloud/
+
 ## Qué hace
 
 - **Participantes:** corrige edades, unifica respuestas abiertas y aplica criterios de exclusión.
@@ -25,6 +27,6 @@ shiny::runGitHub("PsyClean", "CristopherLino", ref = "main")
 
 ## Cómo citar
 
-Lino-Cruz, C. J. (2026). *PsyClean* (Versión 3.0) [Aplicación Shiny].
+Lino-Cruz, C. J. (2026). *PsyClean* (Versión 3.0) [Aplicación Shiny]. https://cristopherlino17-psyclean.share.connect.posit.cloud/
 
 Desarrollado por Mg. Cristopher Junior Lino-Cruz

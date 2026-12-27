@@ -27,7 +27,7 @@ portada_ui <- function() {
         tags$li("El manual de cada instrumento: ítems inversos, dimensiones y forma de puntuar."),
         tags$li("Los criterios de inclusión y exclusión de tu estudio.")))),
     tags$footer(p("Desarrollado por Mg. Cristopher Junior Lino-Cruz \u00b7 Versión 3.0"),
-      p(strong("Cómo citar: "), "Lino-Cruz, C. J. (2026). ", tags$em("PsyClean"), " (Versión 3.0) [Aplicación Shiny].")))
+      p(strong("Cómo citar: "), "Lino-Cruz, C. J. (2026). ", tags$em("PsyClean"), " (Versión 3.0) [Aplicación Shiny]. ", tags$a(href = "https://cristopherlino17-psyclean.share.connect.posit.cloud/", "https://cristopherlino17-psyclean.share.connect.posit.cloud/"))))
 }
 
 portada_server <- function(input, output, session, app) {
