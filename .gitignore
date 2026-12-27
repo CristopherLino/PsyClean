@@ -1,0 +1,19 @@
+# Datos y resultados: nunca se suben
+*.xlsx
+*.xls
+*.csv
+*.sav
+*.zip
+*.docx
+avance*.json
+!ejemplo/formulario_ejemplo.xlsx
+data/
+resultados*/
+
+# Archivos locales
+app.txt
+rsconnect/
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
