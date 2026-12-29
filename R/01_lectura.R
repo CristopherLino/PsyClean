@@ -99,3 +99,4 @@ resumen_formulario <- function(df) {
 
 # "1 caso quedó" / "3 casos quedaron"
 cuantos <- function(n, uno, varios) paste(n, if (n == 1) uno else varios)
+casos <- function(n) cuantos(n, "caso", "casos")

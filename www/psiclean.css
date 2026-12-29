@@ -68,6 +68,10 @@ table.dataTable{font-size:.9rem}
 .cifras span{display:block;font-size:.85rem;color:var(--suave)}
 .cifras strong{font-size:1.6rem;font-variant-numeric:tabular-nums;line-height:1.2}
 .codigo{display:inline-block;min-width:1.9rem;text-align:center;font-weight:700;background:#E4EEF0;color:var(--petroleo);border-radius:.35rem;padding:.1rem .4rem}
+.grupo{border:1px solid var(--linea);border-radius:.5rem;padding:.75rem .9rem;margin-bottom:.75rem}
+.grupo-item{font-weight:600}
+.grupo .resumen{display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin:.5rem 0 .25rem}
+.nota-grupo{background:var(--revisar-fondo);color:#5F3D08;border-radius:.35rem;padding:.4rem .6rem;margin:.6rem 0;font-size:.92rem}
 .alert{border-radius:.5rem}
 .alert-warning{background:var(--revisar-fondo);border-color:#EBD6AC;color:#5F3D08}
 .alert-info{background:#E9F2F4;border-color:#C6DCE1;color:var(--tinta)}

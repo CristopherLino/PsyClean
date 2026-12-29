@@ -17,13 +17,17 @@ paso8_server <- function(input, output, session, app) {
     if (!is.null(r$error)) return(aviso_ui("danger", strong("Corrige esto antes de exportar:"), tags$ul(class = "mb-0", lapply(strsplit(r$error, "\n")[[1]], tags$li))))
     es <- app$estado(); av <- which(vapply(es[1:7], function(e) e$e == "aviso", logical(1)))
     pend <- if (length(av)) paste0("Paso ", av, " (", PASOS[av], "): ", vapply(es[av], `[[`, "", "t"))
-    tagList(if (length(c(pend, r$avisos))) lista_avisos("warning", c(pend, r$avisos)) else aviso_ui("info", strong("Todo listo."), " No hay pendientes en los pasos anteriores."),
+    # Los puntajes vacíos se explican abajo, con quién falta y qué hacer
+    avisos <- c(pend, r$avisos[!grepl("^El puntaje .* quedó vacío", r$avisos)])
+    tagList(if (length(avisos)) lista_avisos("warning", avisos) else aviso_ui("info", strong("Todo listo."), " No hay pendientes en los pasos anteriores."),
+      if (NROW(r$vacios)) card(class = "mb-3", card_header("Ítems vacíos"), card_body(lapply(rv$puntajes, vacios_ui, v = r$vacios))),
       layout_columns(col_widths = breakpoints(sm = 12, lg = c(6, 6)),
         div(card(card_header("Descargas"), card_body(
               downloadButton("bajar_zip", "Descargar todo (.zip)", class = "btn-primary mb-2"),
               lapply(names(DESCARGAS), function(d) div(class = "d-flex justify-content-between align-items-center border-bottom py-2",
                 div(strong(DESCARGAS[[d]][1]), div(class = "small text-secondary", DESCARGAS[[d]][3])), downloadButton(paste0("bajar_", d), "Descargar", class = "btn-sm btn-outline-primary"))))),
-            card(card_header("Texto para la sección Participantes"), card_body(p(redactar_participantes(r))))),
+            card(card_header("Texto para la sección Participantes"), card_body(p(redactar_participantes(r)))),
+            if (NROW(r$vacios)) card(card_header("Texto sobre los ítems vacíos"), card_body(lapply(redactar_vacios(r), p)))),
         div(card(card_header("Casos en cada paso"), card_body(tabla_simple(r$resumen))),
             card(card_header("Tabla de participantes"), card_body(uiOutput("apa_vars_ui"), uiOutput("apa_cat_ui"), uiOutput("apa_orden"), uiOutput("apa_previa"))))),
       card(card_header("Base final"), card_body(DT::DTOutput("vista_final"))))

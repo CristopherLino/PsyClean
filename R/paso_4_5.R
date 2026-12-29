@@ -13,9 +13,11 @@ clave_escala <- local({ k <- 0; function() { k <<- k + 1; paste0("e", k) } })
 
 # Alternativas detectadas y valores iniciales de una escala
 completar_escala <- function(df, e) {
+  if (isTRUE(e$por_item)) return(preparar_por_item(df, e))
   a <- detectar_alternativas(df, e$items, e$uniones); r <- a$tabla$respuesta; num <- numero_alternativa(normalizar_texto(r))
   e$alternativas <- r; e$confirmado <- a$reconocido && !length(a$faltantes); e$completas <- a$completas; e$faltantes <- a$faltantes; e$sueltas <- a$sueltas
   e$reconocido <- a$reconocido
+  e$sospecha <- !isTRUE(e$misma) && !NROW(e$uniones) && parece_por_item(df, e$items); if (e$sospecha) e$confirmado <- FALSE
   e$inicio <- if (length(num) && !anyNA(num)) "original" else "1"
   e
 }
@@ -73,8 +75,9 @@ paso4_server <- function(input, output, session, app) {
     e <- if (i > 0) rv$escalas[[i]] else list(id = clave_escala(), inversos = character())
     cambio <- !identical(e$items, it); e$nombre <- nom; e$prefijo <- pre; e$items <- it; e$inversos <- intersect(e$inversos, it)
     if (cambio) {
+      e$misma <- NULL
       obs <- unique(normalizar_texto(aplicar_uniones(unlist(lapply(rv$crudo[it], as.character)), e$uniones)))
-      if (is.null(e$alternativas) || length(setdiff(stats::na.omit(obs), normalizar_texto(e$alternativas)))) e <- completar_escala(rv$crudo, e)
+      if (is.null(e$alternativas) || isTRUE(e$por_item) || isTRUE(e$sospecha) || length(setdiff(stats::na.omit(obs), normalizar_texto(e$alternativas)))) e <- completar_escala(rv$crudo, e)
     }
     if (i > 0) rv$escalas[[i]] <- e else rv$escalas <- c(rv$escalas, list(e))
     avisar(paste0("Escala guardada: ", nom, " (", length(it), " ítems)."))
@@ -116,7 +119,8 @@ paso5_server <- function(input, output, session, app) {
   # --- Unir alternativas mal escritas ---
   par_union <- function(o, f) paste(sort(normalizar_texto(c(o, f))), collapse = " = ")
   propuestas <- reactive({
-    e <- rv$escalas[[k()]]; s <- sugerir_uniones(rv$crudo, e$items, e$uniones); en <- normalizar_texto(e$alternativas)
+    e <- rv$escalas[[k()]]; if (isTRUE(e$por_item) || isTRUE(e$sospecha)) return(data.frame())
+    s <- sugerir_uniones(rv$crudo, e$items, e$uniones); en <- normalizar_texto(e$alternativas)
     s <- s[normalizar_texto(s$original) %in% en & normalizar_texto(s$final) %in% en, ]
     s[!vapply(seq_len(nrow(s)), function(i) par_union(s$original[i], s$final[i]) %in% e$distintas, logical(1)), ]
   })
@@ -152,13 +156,18 @@ paso5_server <- function(input, output, session, app) {
     accion("cod_unir", list(o = p$final, f = p$original), paste0("Unir en \u201c", p$original, "\u201d"), class = "btn btn-sm btn-outline-primary me-1 mb-1"),
     accion("cod_distintas", list(o = p$original, f = p$final), "Son distintas", class = "btn btn-sm btn-outline-primary mb-1"))
   output$cod_alternativas <- renderUI({
-    prop <- propuestas(); e <- rv$escalas[[k()]]; u <- e$uniones; a <- e$alternativas; cod <- app$codigos(e); n <- length(a)
+    prop <- propuestas(); e <- rv$escalas[[k()]]
+    if (isTRUE(e$por_item)) return(por_item_ui(e, app$items_validos(e)))
+    if (isTRUE(e$sospecha)) return(sospecha_ui())      # la lista mezclada solo confundiría
+    u <- e$uniones; a <- e$alternativas; cod <- app$codigos(e); n <- length(a)
     falt <- e$faltantes[!normalizar_texto(e$faltantes) %in% normalizar_texto(a)]
     suel <- intersect(e$sueltas, a)
-    numerica <- !anyNA(numero_alternativa(normalizar_texto(a)))
+    num <- numero_alternativa(normalizar_texto(a)); numerica <- !anyNA(num)
+    repetidos <- numerica && anyDuplicated(num) > 0   # numerar de corrido daría puntajes equivocados
     tagList(
       lapply(seq_len(nrow(prop)), function(i) propuesta_ui(prop[i, ])),
-      if (!isTRUE(e$confirmado) && !nrow(prop)) aviso_ui("warning",
+      if (repetidos && !nrow(prop)) aviso_ui("warning", "Hay alternativas distintas con el mismo número. Si son la misma, únelas más abajo. Si son de preguntas distintas, elige ", strong("Cada ítem tiene sus propias alternativas", .noWS = "after"), ".")
+      else if (!isTRUE(e$confirmado) && !nrow(prop)) aviso_ui("warning",
         if (length(suel)) p(class = "mb-2", "No parece una alternativa del cuestionario: ", strong(paste(suel, collapse = ", "), .noWS = "after"), ". Si es otra forma de escribir una alternativa, únela más abajo. Si es un error, quítala con \u00d7 y esa respuesta quedará vacía."),
         if (length(falt)) tagList(p(class = "mb-2", "Nadie marcó ", strong(paste(falt, collapse = ", "), .noWS = "after"), ". Si está en tu cuestionario, agrégala: de lo contrario, todos los números quedarán corridos."),
           actionButton("cod_completar", "Agregar", class = "btn-sm btn-primary"), " ")
@@ -174,10 +183,23 @@ paso5_server <- function(input, output, session, app) {
         div(class = "rango mt-2", selectInput("cod_u1", "Unir", c("Elige" = "", a), selectize = FALSE), selectInput("cod_u2", "con (queda esta)", c("Elige" = "", a), selectize = FALSE),
             div(actionButton("cod_unir_mano", "Unir", class = "btn-outline-primary")))),
       div(class = "mt-3", radioButtons("cod_inicio", "Los números empiezan en", inline = TRUE, selected = e$inicio,
-        choices = c("0" = "0", "1" = "1", if (numerica) c("Usar los números del formulario" = "original")))),
+        choices = c(if (!repetidos || e$inicio != "original") c("0" = "0", "1" = "1"), if (numerica) c("Usar los números del formulario" = "original")))),
       div(class = "d-flex gap-2", textInput("cod_nueva", NULL, placeholder = "Otra alternativa"), actionButton("cod_agregar", "Agregar", class = "btn-outline-secondary", style = "height:fit-content")),
-      accion("cod_copiar", list(i = 0), "Usar estas alternativas en las demás escalas con las mismas respuestas", class = "btn btn-link btn-sm p-0"))
+      accion("cod_copiar", list(i = 0), "Usar estas alternativas en las demás escalas con las mismas respuestas", class = "btn btn-link btn-sm p-0"),
+      if (length(e$items) > 1) accion("cod_por_item", list(si = TRUE), "Cada ítem tiene sus propias alternativas", class = "btn btn-link btn-sm p-0 text-start"))
   })
+  # --- Cada ítem con sus propias alternativas ---
+  observeEvent(input$cod_por_item, { e <- rv$escalas[[k()]]; si <- isTRUE(input$cod_por_item$si)
+    if (!si && !isTRUE(e$por_item)) return(poner(sospecha = FALSE, misma = TRUE))
+    e$grupos <- NULL; e$n_opciones <- NULL; e$por_item <- si; e$misma <- if (!si) TRUE
+    rv$escalas[[k()]] <- completar_escala(rv$crudo, e) })
+  observeEvent(input$cod_opciones, { e <- rv$escalas[[k()]]; n <- as.integer(input$cod_opciones)
+    if (isTRUE(e$por_item) && n != e$n_opciones) { e$n_opciones <- n; rv$escalas[[k()]] <- revisar_por_item(e) } })
+  observeEvent(input$cod_grupo, { e <- rv$escalas[[k()]]; x <- input$cod_grupo
+    if (!isTRUE(e$por_item) || x$g > length(e$grupos)) return()
+    if (x$op == "cambiar") { e$grupos[[x$g]]$confirmado <- FALSE; r <- list(e = revisar_por_item(e)) } else r <- editar_grupo(rv$crudo, e, x)
+    if (!is.null(r$error)) return(avisar(r$error, "error"))
+    rv$escalas[[k()]] <- r$e; if (!is.null(r$aviso)) avisar(r$aviso) })
   observeEvent(input$cod_inicio, if (!identical(input$cod_inicio, rv$escalas[[k()]]$inicio)) poner(inicio = input$cod_inicio))
   observeEvent(input$cod_mover, { a <- rv$escalas[[k()]]$alternativas; i <- input$cod_mover$i; j <- i + input$cod_mover$d
     if (j >= 1 && j <= length(a)) { a[c(i, j)] <- a[c(j, i)]; poner(alternativas = a) } })
@@ -192,8 +214,8 @@ paso5_server <- function(input, output, session, app) {
     poner(alternativas = c(a, n), confirmado = FALSE, inicio = if (e$inicio == "original" && is.na(numero_alternativa(normalizar_texto(n)))) "1" else e$inicio)
     avisar("Se agregó al final. Usa las flechas para ubicarla.") })
   observeEvent(input$cod_copiar, { e <- rv$escalas[[k()]]; n <- 0
-    for (j in setdiff(seq_along(rv$escalas), k())) { obs <- stats::na.omit(unique(normalizar_texto(aplicar_uniones(unlist(lapply(rv$crudo[rv$escalas[[j]]$items], as.character)), rv$escalas[[j]]$uniones))))
-      if (all(obs %in% normalizar_texto(e$alternativas))) { z <- rv$escalas[[j]]; z$alternativas <- e$alternativas; z$inicio <- e$inicio; z$confirmado <- TRUE; rv$escalas[[j]] <- z; n <- n + 1 } }
+    for (j in setdiff(which(!vapply(rv$escalas, function(z) isTRUE(z$por_item), logical(1))), k())) { obs <- stats::na.omit(unique(normalizar_texto(aplicar_uniones(unlist(lapply(rv$crudo[rv$escalas[[j]]$items], as.character)), rv$escalas[[j]]$uniones))))
+      if (all(obs %in% normalizar_texto(e$alternativas))) { z <- rv$escalas[[j]]; z$alternativas <- e$alternativas; z$inicio <- e$inicio; z$confirmado <- TRUE; z$sospecha <- FALSE; rv$escalas[[j]] <- z; n <- n + 1 } }
     avisar(if (n) paste("Alternativas copiadas a", cuantos(n, "escala.", "escalas.")) else "Ninguna otra escala usa las mismas respuestas.") })
 
   # Solo se redibuja si cambian la escala, su prefijo o sus ítems
@@ -208,7 +230,7 @@ paso5_server <- function(input, output, session, app) {
   observe({ c0 <- clave_inv(); req(c0); v <- input[[paste0("inv_", c0$id)]]; isolate({ i <- which(vapply(rv$escalas, `[[`, "", "id") == c0$id); req(length(i) == 1); e <- rv$escalas[[i]]
     if (all(v %in% e$items) && !setequal(v, e$inversos) && isTRUE(input$pasos == "p5")) { e$inversos <- as.character(v); rv$escalas[[i]] <- e } }) })
   output$cod_problemas <- renderUI({
-    r <- app$res5(); if (!is.null(r$error)) return(lista_avisos("danger", strsplit(r$error, "\n")[[1]]))
+    r <- app$res5(); if (!is.null(r$error)) return(lista_avisos(if (any(vapply(rv$escalas, app$pendiente, logical(1)))) "warning" else "danger", strsplit(r$error, "\n")[[1]]))
     e <- rv$escalas[[k()]]; nr <- r$no_reconocidas; if (nrow(nr)) nr <- nr[nr$Escala == e$prefijo, ]
     if (nrow(nr)) aviso_ui("warning", paste0(cuantos(sum(nr$Casos), "respuesta no coincide con ninguna alternativa y quedará vacía: ", "respuestas no coinciden con ninguna alternativa y quedarán vacías: "), paste(utils::head(unique(nr$Respuesta), 6), collapse = ", ")))
   })

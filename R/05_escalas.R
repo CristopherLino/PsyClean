@@ -10,6 +10,10 @@
 #   inversos      posiciones de los ítems inversos (c(3, 7)); vacío si no hay
 #   uniones       opcional: data.frame(original, final) con alternativas que son la
 #                 misma, mal escritas en algún ítem ("Rasas veces" -> "Raras veces")
+#   grupos        opcional: cuando cada ítem tiene sus propias alternativas. Lista de
+#                 list(items = posiciones, alternativas, codigos). En ese caso no hay
+#                 alternativas generales y codigos es el rango completo (1:5)
+#   pendiente     opcional: mensaje que impide codificar hasta que el usuario decida
 
 ORDENES_CONOCIDOS <- list(
   c("nunca", "casi nunca", "a veces", "casi siempre", "siempre"),
@@ -45,7 +49,7 @@ ORDENES_CONOCIDOS <- list(
 # agregan, todos los códigos quedarían desplazados.
 # sueltas = respuestas que no encajan en la escala conocida; van al final.
 # completas = las detectadas y las faltantes, ya en orden.
-detectar_alternativas <- function(df, items, uniones = NULL) {
+detectar_alternativas <- function(df, items, uniones = NULL, ordenes = ORDENES_CONOCIDOS) {
   todo <- aplicar_uniones(unlist(lapply(df[items], as.character), use.names = FALSE), uniones)
   todo <- todo[!es_vacio(todo)]
   if (length(todo) == 0) return(list(tabla = data.frame(respuesta = character(), n = integer()), reconocido = FALSE, faltantes = character(), completas = character()))
@@ -69,10 +73,10 @@ detectar_alternativas <- function(df, items, uniones = NULL) {
   } else {
     # Se elige la escala conocida que cubre más respuestas y, si empatan, la más
     # corta. Hasta un 10 % puede no encajar (p. ej. alguien escribió "tal vez").
-    peso <- vapply(ORDENES_CONOCIDOS, function(o) sum(tab$n[tab$clave %in% o]) / sum(tab$n), numeric(1))
-    comunes <- vapply(ORDENES_CONOCIDOS, function(o) sum(tab$clave %in% o), integer(1))
+    peso <- vapply(ordenes, function(o) sum(tab$n[tab$clave %in% o]) / sum(tab$n), numeric(1))
+    comunes <- vapply(ordenes, function(o) sum(tab$clave %in% o), integer(1))
     if (max(peso) >= .9 && any(comunes[peso == max(peso)] > 1)) {
-      cand <- ORDENES_CONOCIDOS[peso == max(peso)]
+      cand <- ordenes[peso == max(peso)]
       o <- cand[[which.min(lengths(cand))]]
       sueltas <- tab$respuesta[!tab$clave %in% o]
       tab <- tab[match(c(intersect(o, tab$clave), setdiff(tab$clave, o)), tab$clave), ]
@@ -140,6 +144,80 @@ numero_alternativa <- function(clave) {
   suppressWarnings(as.numeric(gsub(",", ".", s)))
 }
 
+# --- Escalas en las que cada ítem tiene sus propias alternativas ---
+# Por ejemplo, "Muy mal ... Muy bien" en un ítem y "Ninguno ... Muchos" en otro
+
+ORDENES_POR_ITEM <- c(ORDENES_CONOCIDOS, list(
+  c("muy mal", "mal", "regular", "bien", "muy bien"),
+  c("muy mala", "mala", "regular", "buena", "muy buena"),
+  c("muy mala", "mala", "termino medio", "buena", "muy buena"),
+  c("mucho peor", "peor", "igual", "mejor", "mucho mejor"),
+  c("nada", "poco", "algo", "bastante", "mucho"),
+  c("nada", "poco", "algo", "mucho", "muchisimo"),
+  c("nada", "poco", "algo", "bastante", "muchisimo"),
+  c("nada", "muy poco", "algo", "bastante", "mucho"),
+  c("muy poco", "poco", "regular", "mucho", "muchisimo"),
+  c("nada satisfecho", "poco satisfecho", "algo satisfecho", "bastante satisfecho", "muy satisfecho"),
+  c("ninguno", "pocos", "algunos", "bastantes", "muchos"),
+  c("muy pocos", "pocos", "algunos", "muchos", "muchisimos"),
+  c("ninguna", "pocas", "algunas", "bastantes", "muchas"),
+  c("muy pocas", "pocas", "algunas", "muchas", "muchisimas")))
+
+claves_item <- function(x) unique(stats::na.omit(normalizar_texto(x[!es_vacio(x)])))
+
+# ¿Los ítems casi no comparten respuestas? Es una sospecha: el usuario confirma.
+parece_por_item <- function(df, items) {
+  if (length(items) < 2) return(FALSE)
+  k <- lapply(df[items], claves_item); todas <- unique(unlist(k)); mayor <- max(lengths(k))
+  if (mayor < 2) return(FALSE)
+  num <- numero_alternativa(todas); muchas <- length(todas) >= 1.5 * mayor && length(todas) - mayor >= 2
+  if (length(todas) && !anyNA(num)) {
+    # "5. Muchísimo" y "5. Totalmente": el mismo número con textos distintos
+    if (!anyDuplicated(num)) return(FALSE)
+    return(muchas || nrow(sugerir_uniones(df, items)) == 0)
+  }
+  muchas
+}
+
+# Junta los ítems que usan las mismas respuestas, para ordenarlas una sola vez. Un ítem
+# en el que alguien no marcó alguna opción se une al que las tiene todas, si es uno solo.
+agrupar_items <- function(df, items) {
+  k <- lapply(df[items], claves_item); firma <- vapply(k, function(v) paste(sort(v), collapse = "\r"), "")
+  conj <- k[!duplicated(firma)]; u <- unique(firma); destino <- seq_along(u)
+  for (i in seq_along(u)) {
+    if (length(conj[[i]]) < 3) next
+    m <- which(vapply(conj, function(v) length(v) > length(conj[[i]]) && all(conj[[i]] %in% v), logical(1)))
+    maximos <- m[!vapply(m, function(j) any(vapply(m, function(h) length(conj[[h]]) > length(conj[[j]]) && all(conj[[j]] %in% conj[[h]]), logical(1))), logical(1))]
+    if (length(maximos) == 1) destino[i] <- maximos
+  }
+  g <- destino[match(firma, u)]
+  unname(split(items, factor(g, unique(g))))
+}
+
+# Propuesta de orden para un grupo de ítems. Con numerado = TRUE se usa el número escrito.
+proponer_grupo <- function(df, items, numerado = FALSE) {
+  a <- detectar_alternativas(df, items, ordenes = ORDENES_POR_ITEM); r <- a$tabla$respuesta
+  if (numerado) {
+    n <- numero_alternativa(normalizar_texto(r)); r <- r[!is.na(n)]; n <- n[!is.na(n)]
+    # Dos textos con el mismo número en una misma pregunta: hay que mirarlo
+    return(list(items = items, alternativas = r[order(n)], faltantes = character(), reconocido = TRUE, confirmado = length(r) > 0 && !anyDuplicated(n)))
+  }
+  list(items = items, alternativas = r, completas = a$completas, faltantes = a$faltantes, reconocido = a$reconocido, confirmado = FALSE)
+}
+
+# ¿Casi todas las respuestas traen su número? ("4. Bastante")
+respuestas_numeradas <- function(df, items) {
+  x <- normalizar_texto(unlist(lapply(df[items], as.character), use.names = FALSE)); x <- x[!is.na(x) & !es_vacio(x)]
+  length(x) > 0 && mean(!is.na(numero_alternativa(x))) >= .9
+}
+
+# Alternativas y códigos que corresponden a un ítem (posición) de la escala
+alternativas_de <- function(esc, i) {
+  if (is.null(esc$grupos)) return(esc[c("alternativas", "codigos")])
+  g <- Find(function(z) i %in% z$items, esc$grupos)
+  g[c("alternativas", "codigos")]
+}
+
 nombres_items <- function(esc) paste0(esc$prefijo, seq_along(esc$items))
 
 # Problemas que impiden codificar. Vacío = todo correcto.
@@ -153,14 +231,30 @@ validar_escalas <- function(escalas, columnas_formulario, nombres_usados = chara
     if (anyDuplicated(e$items)) add("Escala ", n, ": tiene ítems repetidos.")
     f <- setdiff(e$items, columnas_formulario)
     if (length(f)) add("Escala ", n, ": no se encontró la pregunta \"", f[1], "\".")
+    if (length(e$inversos) && !all(e$inversos %in% seq_along(e$items)))
+      add("Escala ", n, ": un ítem inverso no existe en la escala.")
+    if (length(e$pendiente)) { add("Escala ", n, ": ", e$pendiente); next }
+    if (!is.null(e$grupos)) {
+      en <- unlist(lapply(e$grupos, `[[`, "items"))
+      if (!setequal(en, seq_along(e$items)) || anyDuplicated(en)) add("Escala ", n, ": hay ítems sin alternativas o con dos listas.")
+      for (g in e$grupos) {
+        q <- paste0("Escala ", n, ", ", paste0(e$prefijo, g$items, collapse = ", "), ": ")
+        if (length(g$alternativas) < 2) add(q, "necesita al menos dos alternativas.")
+        if (length(g$codigos) != length(g$alternativas) || !is.numeric(g$codigos) || anyNA(g$codigos)) add(q, "cada alternativa necesita un código numérico.")
+        else if (!all(g$codigos >= min(e$codigos) & g$codigos <= max(e$codigos))) add(q, "hay un código fuera del rango de la escala.")
+        if (anyDuplicated(normalizar_texto(g$alternativas))) add(q, "hay alternativas repetidas.")
+      }
+      next
+    }
     if (length(e$alternativas) < 2) add("Escala ", n, ": necesita al menos dos alternativas.")
     if (length(e$codigos) != length(e$alternativas) || !is.numeric(e$codigos) || anyNA(e$codigos))
       add("Escala ", n, ": cada alternativa necesita un código numérico.")
-    else if (anyDuplicated(e$codigos)) add("Escala ", n, ": hay códigos repetidos.")
+    else if (anyDuplicated(e$codigos)) {
+      d <- e$codigos == e$codigos[duplicated(e$codigos)][1]
+      add("Escala ", n, ": estas alternativas tienen el mismo número: ", paste0("\"", e$alternativas[d], "\"", collapse = ", "), ". Si son la misma, únelas. Si son de preguntas distintas, elige \"Cada ítem tiene sus propias alternativas\".")
+    }
     if (any(es_vacio(e$alternativas))) add("Escala ", n, ": hay una alternativa vacía.")
     if (anyDuplicated(normalizar_texto(e$alternativas))) add("Escala ", n, ": hay alternativas repetidas.")
-    if (length(e$inversos) && !all(e$inversos %in% seq_along(e$items)))
-      add("Escala ", n, ": un ítem inverso no existe en la escala.")
   }
   prefijos <- unlist(lapply(escalas, `[[`, "prefijo"))
   if (anyDuplicated(prefijos)) add("Hay dos escalas con el mismo prefijo.")
@@ -176,13 +270,13 @@ validar_escalas <- function(escalas, columnas_formulario, nombres_usados = chara
 # Convierte texto en códigos (sin invertir). Tolera tildes, mayúsculas y
 # espacios. Lo que no coincide queda como NA y se informa.
 codificar_escala <- function(df, esc) {
-  clave <- normalizar_texto(esc$alternativas)
   no_reconocidas <- data.frame()
   nombres <- nombres_items(esc)
-  for (it in nombres) {
+  for (i in seq_along(nombres)) {
+    it <- nombres[i]; a <- alternativas_de(esc, i)
     x <- as.character(df[[it]])
     k <- normalizar_texto(aplicar_uniones(x, esc$uniones))
-    cod <- esc$codigos[match(k, clave)]
+    cod <- a$codigos[match(k, normalizar_texto(a$alternativas))]
     mal <- !es_vacio(x) & is.na(cod)
     if (any(mal)) {
       t <- conteo_valores(x[mal])

@@ -22,10 +22,18 @@ libro_codigos <- function(resultado) {
                                 Tipo = "Identificador: fila en el archivo original", Escala = "\u2013", Inverso = "\u2013",
                                 `En la base final` = "Sí", check.names = FALSE), variables)
 
-  alternativas <- unir(lapply(cf$escalas, function(e) data.frame(
-    Escala = e$nombre %||% e$prefijo, Prefijo = e$prefijo, `Respuesta original` = e$alternativas, `Código` = e$codigos,
-    `Código si es inverso` = if (length(e$inversos)) as.character(invertir_codigos(e$codigos, e$codigos)) else "\u2013",
-    check.names = FALSE, stringsAsFactors = FALSE)), c("Escala", "Prefijo", "Respuesta original", "Código", "Código si es inverso"))
+  # Cuando cada ítem tiene sus propias alternativas, se indica a qué ítems corresponden
+  por_item <- any(vapply(cf$escalas, function(e) !is.null(e$grupos), logical(1)))
+  alternativas <- unir(lapply(cf$escalas, function(e) {
+    grupos <- e$grupos %||% list(list(items = seq_along(e$items), alternativas = e$alternativas, codigos = e$codigos))
+    do.call(rbind, lapply(grupos, function(g) {
+      d <- data.frame(Escala = e$nombre %||% e$prefijo, Prefijo = e$prefijo,
+        `Ítems` = if (is.null(e$grupos)) "Todos" else paste0(e$prefijo, g$items, collapse = ", "), `Respuesta original` = g$alternativas, `Código` = g$codigos,
+        `Código si es inverso` = if (any(e$inversos %in% g$items)) as.character(invertir_codigos(g$codigos, e$codigos)) else "\u2013",
+        check.names = FALSE, stringsAsFactors = FALSE)
+      if (por_item) d else d[-3]
+    }))
+  }), c("Escala", "Prefijo", if (por_item) "Ítems", "Respuesta original", "Código", "Código si es inverso"))
 
   ab <- resultado$respuestas_abiertas
   ed <- resultado$revision_edad
@@ -56,6 +64,7 @@ libro_codigos <- function(resultado) {
   names(exclusiones) <- c("Criterio", "Casos excluidos", "Casos que quedan")
   salida <- list(Variables = variables, Alternativas = alternativas, `Respuestas abiertas` = ab,
                  Puntajes = puntajes, Exclusiones = exclusiones)
+  if (NROW(resultado$vacios)) salida$`Ítems vacíos` <- stats::setNames(resultado$vacios, c("Puntaje", "ID", "Ítems que faltan", "Cuántos faltan", "Ítems del puntaje", "Decisión"))
   if (NROW(resultado$alternativas_unidas)) salida$`Alternativas unidas` <- resultado$alternativas_unidas
   if (nrow(resultado$no_reconocidas)) salida$`No reconocidas` <- resultado$no_reconocidas
   salida

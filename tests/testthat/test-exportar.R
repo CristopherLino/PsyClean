@@ -4,7 +4,7 @@ test_that("el libro de códigos registra nombres, alternativas y correcciones", 
   cf$exclusiones <- list(list(tipo = "categoria", variable = "Consentimiento", valores = "Sí, acepto."))
   cf$puntajes <- list(list(nombre = "Bienestar_total", items = paste0("BI", 1:3)))
   r <- ejecutar_limpieza(d, cf); f <- tempfile(fileext = ".xlsx"); guardar_excel(libro_codigos(r), f)
-  expect_equal(openxlsx::getSheetNames(f), c("Variables", "Alternativas", "Respuestas abiertas", "Puntajes", "Exclusiones", "No reconocidas"))
+  expect_equal(openxlsx::getSheetNames(f), c("Variables", "Alternativas", "Respuestas abiertas", "Puntajes", "Exclusiones", "Ítems vacíos", "No reconocidas"))
   v <- readxl::read_excel(f, "Variables")
   expect_true(all(names(d) %in% v$`Nombre original`))
   expect_equal(v$`Nombre nuevo`[match("2. Me siento mal", v$`Nombre original`)], "BI2")

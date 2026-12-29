@@ -22,7 +22,6 @@ si_hay_escalas <- function(...) tagList(
   conditionalPanel("output.hay_escalas", ...))
 encabezado <- function(n, texto) tagList(h1(class = "titulo-paso", id = paste0("titulo-", n), tabindex = "-1", TITULOS[n]), p(class = "bajada", texto), ayuda_paso(n))
 corto <- function(x, n = 90) ifelse(nchar(x) > n, paste0(substr(x, 1, n - 1), "\u2026"), x)
-casos <- function(n) cuantos(n, "caso", "casos")
 # "EST1 · Me siento sobrepasado": quita la numeración que ya trae la pregunta
 rotulo_item <- function(e, it) paste0(e$prefijo, seq_along(it), " \u00b7 ", sub("^\\s*[0-9]+\\s*[.):-]+\\s*", "", it))
 avisar <- function(texto, tipo = "message") showNotification(texto, type = tipo, duration = if (tipo == "error") 10 else 4)
@@ -85,10 +84,14 @@ crear_estado <- function(input, session) {
     else as.numeric(e$inicio) + seq_along(e$alternativas) - 1
   }
   app$items_validos <- function(e) { co <- app$columnas(); co$original[co$tipo == "item" & co$original %in% e$items] }
+  # Escalas que no se pueden codificar hasta que el usuario decida
+  app$pendiente <- function(e) isTRUE(e$sospecha) || (isTRUE(e$por_item) && !isTRUE(e$confirmado))
   app$a_motor <- function(e) {
     it <- app$items_validos(e)
+    if (isTRUE(e$por_item)) return(c(list(nombre = e$nombre, prefijo = e$prefijo, items = it, inversos = which(it %in% e$inversos)), grupos_a_motor(e, it)))
     c(list(nombre = e$nombre, prefijo = e$prefijo, items = it, alternativas = e$alternativas, codigos = app$codigos(e), inversos = which(it %in% e$inversos)),
-      if (NROW(e$uniones)) list(uniones = e$uniones))
+      if (NROW(e$uniones)) list(uniones = e$uniones),
+      if (isTRUE(e$sospecha)) list(pendiente = "parece que cada ítem tiene sus propias alternativas. Indica en el paso 5 si es así."))
   }
   # Texto original -> nombre que usa el motor
   app$nombre <- function(orig, con_escalas = TRUE) {
@@ -111,7 +114,7 @@ crear_estado <- function(input, session) {
                                        mahalanobis = q$mahalanobis, p = q$p, conservar_ids = as.integer(c(q$cons_inv, q$cons_ati))) else list(),
          puntajes = if (hasta >= 7) lapply(rv$puntajes, function(s) {
            validos <- unlist(lapply(rv$escalas, app$items_validos))
-           s$items <- app$nombre(s$items[s$items %in% validos]); s[c("nombre", "items", "metodo", "max_vacios")] }) else list())
+           s$items <- app$nombre(s$items[s$items %in% validos]); s[intersect(c("nombre", "items", "metodo", "max_vacios", "si_falta"), names(s))] }) else list())
   }
   app$correr <- function(cfg) tryCatch(ejecutar_limpieza(rv$crudo, cfg), error = function(e) {
     # Los mensajes del motor no llevan llamada; lo demás es un error no previsto
@@ -141,7 +144,7 @@ crear_estado <- function(input, session) {
       if (!ve(2)) st("pendiente") else if (!is.null(r3$error)) st("aviso", "Revisa los nombres") else st("listo"),
       if (!ve(3)) st("pendiente") else if (length(setdiff(consent, usados))) st("aviso", "Consentimiento sin filtrar") else st("listo"),
       if (!ve(4)) st("pendiente") else if (!n_esc) st(if (sueltos) "aviso" else "listo", if (sueltos) "Sin escalas" else "") else if (sueltos > 0) st("aviso", paste(sueltos, "ítems sin escala")) else st("listo", paste(n_esc, if (n_esc == 1) "escala" else "escalas")),
-      if (!ve(5) || !n_esc) st("pendiente") else if (!is.null(r5$error)) st("aviso", "Hay algo por corregir") else if (sin_conf) st("aviso", "Falta confirmar el orden") else if (nrow(r5$no_reconocidas)) st("aviso", "Respuestas no reconocidas") else st("listo"),
+      if (!ve(5) || !n_esc) st("pendiente") else if (any(vapply(rv$escalas, app$pendiente, logical(1)))) st("aviso", "Falta confirmar alternativas") else if (!is.null(r5$error)) st("aviso", "Hay algo por corregir") else if (sin_conf) st("aviso", "Falta confirmar el orden") else if (nrow(r5$no_reconocidas)) st("aviso", "Respuestas no reconocidas") else st("listo"),
       if (!ve(6) || !n_esc) st("pendiente") else st("listo"),
       if (!ve(7) || !n_esc) st("pendiente") else if (!length(rv$puntajes)) st("aviso", "Sin puntajes") else st("listo", paste(length(rv$puntajes), if (length(rv$puntajes) == 1) "puntaje" else "puntajes")),
       if (is.null(rf)) st("pendiente") else if (!is.null(rf$error)) st("aviso", "No se puede exportar aún") else st("listo"))

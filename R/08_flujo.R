@@ -120,10 +120,20 @@ ejecutar_limpieza <- function(df, config) {
 
   # 6. Invertir y puntuar
   for (e in config$escalas) datos <- invertir_items(datos, e)
+  vacios <- NULL
+  for (s in config$puntajes) datos[[s$nombre]] <- calcular_puntaje(datos, s)
+  for (s in Filter(function(s) identical(s$si_falta, "excluir"), config$puntajes)) {
+    d <- detalle_vacios(datos, s); d <- d[d$Decision == DECISIONES_VACIOS[["excluido"]], ]
+    if (!NROW(d)) next
+    vacios <- rbind(vacios, d); paso <- paste0("Sin puntaje en ", s$nombre, " por ítems vacíos")
+    excluidos <- rbind(excluidos, data.frame(ID = d$ID, Motivo = paste0(paso, " (", d$Faltan, ")")))
+    datos <- datos[!datos$ID %in% d$ID, , drop = FALSE]
+    resumen <- rbind(resumen, data.frame(Paso = paso, Excluidos = nrow(d), Quedan = nrow(datos)))
+  }
   for (s in config$puntajes) {
-    datos[[s$nombre]] <- calcular_puntaje(datos, s)
+    vacios <- rbind(vacios, detalle_vacios(datos, s))
     n <- sum(is.na(datos[[s$nombre]]))
-    if (n) avisar("El puntaje ", s$nombre, " quedó vacío en ", casos(n), " por ítems sin responder.")
+    if (n) avisar("El puntaje ", s$nombre, " quedó vacío en ", casos(n), " por ítems vacíos.")
   }
 
   # 7. Base final. Las columnas "eliminar" sirvieron para filtrar y se quitan aquí.
@@ -133,7 +143,7 @@ ejecutar_limpieza <- function(df, config) {
   rownames(datos) <- NULL; rownames(excluidos) <- NULL
   if (nrow(datos) == 0) avisar("Ningún caso cumple todos los criterios: revisa las exclusiones.")
   list(datos = datos, excluidos = excluidos, resumen = resumen, no_reconocidas = no_reconocidas, alternativas_unidas = unidas,
-       revision_edad = revision_edad, respuestas_abiertas = abiertas, atipicos = atipicos,
+       revision_edad = revision_edad, respuestas_abiertas = abiertas, atipicos = atipicos, vacios = vacios,
        avisos = avisos, config = config)
 }
 

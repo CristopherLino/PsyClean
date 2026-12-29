@@ -3187,7 +3187,7 @@
       "checksum": "6e26d98811e4021d9db36604ed2abfc1"
     },
     "R/01_lectura.R": {
-      "checksum": "12fa83ed88b89f1fbb2e879a5c8dc122"
+      "checksum": "701634e9fbf12e25c748a06096818515"
     },
     "R/02_clasificar.R": {
       "checksum": "70a541f62c667eb5ac61e21937bf84c1"
@@ -3199,22 +3199,22 @@
       "checksum": "d3e08e2042f2450277c4afd2a1391bf3"
     },
     "R/05_escalas.R": {
-      "checksum": "213027b926973cf210a7cd3da456a0d8"
+      "checksum": "163793099895c0a0d9702ddf247cdf8b"
     },
     "R/06_calidad.R": {
       "checksum": "fcb0f12e3fd91261d07cbf642b86edd5"
     },
     "R/07_puntajes.R": {
-      "checksum": "f142ac8e40256f74a3f0c529b935993c"
+      "checksum": "4f95d46df62ca11d604a99427334d66f"
     },
     "R/08_flujo.R": {
-      "checksum": "4d491335f18587334c1cc5237e1df4fb"
+      "checksum": "9ab3993f9940012bf98c229d07f42b6d"
     },
     "R/09_exportar.R": {
-      "checksum": "ce4338f32ff8c23b361e024f3c715ade"
+      "checksum": "edcb86e1b7e4ec833633e7ef4e4c4d82"
     },
     "R/paso_0_estado.R": {
-      "checksum": "8cfa11696bbdf8f04f4faca3364965a6"
+      "checksum": "8bf066f6094732fa277236e2f4178082"
     },
     "R/paso_1_2.R": {
       "checksum": "e23246df8d4c6cb94a33fc95ad4c36d3"
@@ -3223,25 +3223,28 @@
       "checksum": "2b4d3d3e93a210c5a40a9e7ce1ed5a76"
     },
     "R/paso_4_5.R": {
-      "checksum": "de44d817b68aead23128d2ae2f52fbc5"
+      "checksum": "f9f5e6b8a6804aeaacde774f8b49fb55"
+    },
+    "R/paso_5_items.R": {
+      "checksum": "fb58e25ab4d61bde36fab9fbf46d4d53"
     },
     "R/paso_6_7.R": {
-      "checksum": "43d04f814a4e05aea5c59f6232a5c96e"
+      "checksum": "55cff82d53b7f2201dba0f283e5216f5"
     },
     "R/paso_8.R": {
-      "checksum": "0d0dc9db70c13205d96bd0dc6cc19ec7"
+      "checksum": "19345c9c0878ffbe20f34ba662597a51"
     },
     "R/paso_avance.R": {
-      "checksum": "c147a2ec1f7ae18cba3506e61d1e7e6f"
+      "checksum": "cbc6210d7c0e89319c96f465f12b0c3b"
     },
     "R/paso_ayudas.R": {
-      "checksum": "2dd7a1e9b5345600a1296f94cf6480e8"
+      "checksum": "7cbe2fc1b6e4c20b2b7ebcd5cfb2b6cf"
     },
     "R/paso_portada.R": {
       "checksum": "bdb928e054e5a30d742b363ce4f85142"
     },
     "www/psiclean.css": {
-      "checksum": "f0eaf507328ca43bcd00d598314fb250"
+      "checksum": "0940c1f27691b4cfa511501402af2712"
     },
     "www/psiclean.js": {
       "checksum": "83f4b435e5cf75ad540c9dc10925defa"
